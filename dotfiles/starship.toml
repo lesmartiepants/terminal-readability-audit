@@ -1,0 +1,20 @@
+format = """$directory$git_branch$git_status$conda$character"""
+
+[character]
+success_symbol = "[➜](bold green)"
+error_symbol = "[➜](bold red)"
+
+[directory]
+style = "bold cyan"
+truncation_length = 3
+
+[git_branch]
+style = "bold purple"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "bold yellow"
+
+[conda]
+format = "[$symbol$environment]($style) "
+style = "dimmed green"

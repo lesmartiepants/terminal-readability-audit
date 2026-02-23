@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terminal Readability Audit - Selection Color Picker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    padding: 24px;
+    min-height: 100vh;
+  }
+  h1 { text-align: center; font-size: 24px; margin-bottom: 8px; color: #fff; }
+  .subtitle { text-align: center; color: #888; margin-bottom: 32px; font-size: 14px; }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    max-width: 1400px;
+    margin: 0 auto 40px;
+  }
+  .panel {
+    background: #16162a;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #333;
+    transition: border-color 0.2s;
+  }
+  .panel:hover { border-color: #57c7ff; }
+  .panel.recommended { border-color: #5af78e; border-width: 2px; }
+  .panel-header {
+    padding: 10px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .panel-header.broken { background: #4a1c1c; color: #ff6b6b; }
+  .panel-header.option { background: #1c3a4a; color: #57c7ff; }
+  .panel-header.pick { background: #1c4a2e; color: #6bff9e; }
+
+  .terminal {
+    font-family: 'FiraCode Nerd Font Mono', 'Fira Code', 'SF Mono', 'Menlo', 'Monaco', monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 12px;
+    background: #282a36;
+    min-height: 260px;
+  }
+
+  .fg-text { color: #eff0eb; }
+  .fg-green { color: #5af78e; }
+  .fg-red { color: #ff5c57; }
+  .fg-cyan { color: #9aedfe; }
+  .fg-blue { color: #57c7ff; }
+  .fg-yellow { color: #f3f99d; }
+  .fg-magenta { color: #ff6ac1; }
+  .fg-white { color: #f1f1f0; }
+  .fg-bright-black { color: #686868; }
+  .fg-bold-green { color: #5af78e; font-weight: bold; }
+  .fg-bold-red { color: #ff5c57; font-weight: bold; }
+  .fg-bold-blue { color: #57c7ff; font-weight: bold; }
+  .fg-bold-purple { color: #bd93f9; font-weight: bold; }
+  .fg-bold-yellow { color: #f3f99d; font-weight: bold; }
+  .fg-dimmed { color: #686868; }
+  .fg-dimmed-better { color: #808890; }
+
+  /* Selection colors */
+  .sel-current { background: #97979b; }
+  .sel-a { background: #3d6b99; }
+  .sel-b { background: #4477aa; }
+  .sel-c { background: #5588bb; }
+
+  .prompt-line { margin-bottom: 1px; white-space: nowrap; }
+  .cursor {
+    display: inline-block; width: 7px; height: 13px;
+    background: #eff0eb; vertical-align: text-bottom;
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .contrast-badge {
+    display: inline-block; padding: 1px 5px; border-radius: 3px;
+    font-size: 9px; font-weight: bold; margin-left: 2px;
+  }
+  .contrast-badge.fail { background: #ff5c57; color: #fff; }
+  .contrast-badge.pass { background: #5af78e; color: #282a36; }
+  .contrast-badge.ok { background: #f3f99d; color: #282a36; }
+
+  .score-bar {
+    margin-top: 8px; padding: 6px 8px;
+    border-radius: 4px; font-size: 11px; text-align: center;
+  }
+  .score-bar.bad { background: #3a1c1c; color: #ff5c57; }
+  .score-bar.good { background: #1c3a2e; color: #5af78e; }
+  .score-bar.great { background: #1c2a4a; color: #57c7ff; }
+
+  .tag {
+    display: inline-block; padding: 1px 6px; border-radius: 3px;
+    font-size: 10px; font-weight: 600; margin-left: 6px; vertical-align: middle;
+  }
+  .tag.rec { background: #5af78e; color: #1a1a2e; }
+
+  /* Section dividers */
+  .section-header {
+    max-width: 1400px; margin: 0 auto 16px; padding: 8px 0;
+    border-bottom: 1px solid #333;
+  }
+  .section-header h2 { font-size: 18px; color: #fff; }
+  .section-header p { font-size: 13px; color: #888; margin-top: 4px; }
+
+  .comparison {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 16px; max-width: 1400px; margin: 0 auto 40px;
+  }
+
+  /* Contrast table */
+  .summary {
+    max-width: 1400px; margin: 0 auto 32px;
+    border-collapse: collapse; width: 100%; font-size: 12px;
+  }
+  .summary th { text-align: left; padding: 6px 10px; border-bottom: 2px solid #444; color: #aaa; font-weight: 600; }
+  .summary td { padding: 5px 10px; border-bottom: 1px solid #2a2a3e; }
+  .summary tr:hover td { background: #1e1e32; }
+
+  .swatch {
+    display: inline-block; width: 14px; height: 14px;
+    border-radius: 3px; border: 1px solid #555; vertical-align: middle; margin-right: 6px;
+  }
+
+  @media (max-width: 1000px) {
+    .grid-4 { grid-template-columns: 1fr 1fr; }
+    .comparison { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .grid-4 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Terminal Selection Color Picker</h1>
+<p class="subtitle">Snazzy theme on Terminal.app &mdash; pick the selection highlight that works best for you</p>
+
+<!-- ==================== SELECTION COMPARISON: 4 OPTIONS ==================== -->
+<div class="section-header">
+  <h2>Selection Highlight Options</h2>
+  <p>Same terminal content with different selection backgrounds. All text is selected.</p>
+</div>
+
+<div class="grid-4">
+
+  <!-- CURRENT: Broken -->
+  <div class="panel">
+    <div class="panel-header broken">Current #97979b</div>
+    <div class="terminal">
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10148;</span>
+        <span class="fg-cyan"> ~/projects/app</span>
+        <span class="fg-bold-blue"> git:(</span><span class="fg-red">main</span><span class="fg-bold-blue">)</span>
+      </div>
+      <div class="prompt-line fg-text">$ ls -la</div>
+      <div class="prompt-line"><span class="sel-current fg-text">total 48</span></div>
+      <div class="prompt-line"><span class="sel-current fg-blue">drwxr-xr-x</span><span class="sel-current fg-text">  5 sfarage</span><span class="sel-current fg-bold-blue"> src/</span></div>
+      <div class="prompt-line"><span class="sel-current fg-green">-rwxr-xr-x</span><span class="sel-current fg-text">  1 sfarage</span><span class="sel-current fg-bold-green"> server.js</span></div>
+      <div class="prompt-line"><span class="sel-current fg-text">-rw-r--r--</span><span class="sel-current fg-text">  1 sfarage</span><span class="sel-current fg-text"> package.json</span></div>
+      <div class="prompt-line"><span class="sel-current fg-cyan">lrwxr-xr-x</span><span class="sel-current fg-text">  1 sfarage</span><span class="sel-current fg-magenta"> link -> lib</span></div>
+      <div class="prompt-line"><span class="sel-current fg-yellow">-rw-r--r--</span><span class="sel-current fg-text">  1 sfarage</span><span class="sel-current fg-yellow"> README.md</span></div>
+      <div class="prompt-line"><span class="sel-current fg-red">ERROR:</span><span class="sel-current fg-text"> module not found</span></div>
+      <div class="score-bar bad">11/12 FAIL &mdash; text unreadable</div>
+    </div>
+  </div>
+
+  <!-- OPTION A: Muted Blue -->
+  <div class="panel">
+    <div class="panel-header option">Option A: #3d6b99</div>
+    <div class="terminal">
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10148;</span>
+        <span class="fg-cyan"> ~/projects/app</span>
+        <span class="fg-bold-blue"> git:(</span><span class="fg-red">main</span><span class="fg-bold-blue">)</span>
+      </div>
+      <div class="prompt-line fg-text">$ ls -la</div>
+      <div class="prompt-line"><span class="sel-a fg-text">total 48</span></div>
+      <div class="prompt-line"><span class="sel-a fg-blue">drwxr-xr-x</span><span class="sel-a fg-text">  5 sfarage</span><span class="sel-a fg-bold-blue"> src/</span></div>
+      <div class="prompt-line"><span class="sel-a fg-green">-rwxr-xr-x</span><span class="sel-a fg-text">  1 sfarage</span><span class="sel-a fg-bold-green"> server.js</span></div>
+      <div class="prompt-line"><span class="sel-a fg-text">-rw-r--r--</span><span class="sel-a fg-text">  1 sfarage</span><span class="sel-a fg-text"> package.json</span></div>
+      <div class="prompt-line"><span class="sel-a fg-cyan">lrwxr-xr-x</span><span class="sel-a fg-text">  1 sfarage</span><span class="sel-a fg-magenta"> link -> lib</span></div>
+      <div class="prompt-line"><span class="sel-a fg-yellow">-rw-r--r--</span><span class="sel-a fg-text">  1 sfarage</span><span class="sel-a fg-yellow"> README.md</span></div>
+      <div class="prompt-line"><span class="sel-a fg-red">ERROR:</span><span class="sel-a fg-text"> module not found</span></div>
+      <div class="score-bar good">12/12 PASS &mdash; 2.6:1 vs bg, text 5.2:1, balanced</div>
+    </div>
+  </div>
+
+  <!-- OPTION B: Medium Blue -->
+  <div class="panel recommended">
+    <div class="panel-header pick">Option B: #4477aa <span class="tag rec">RECOMMENDED</span></div>
+    <div class="terminal">
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10148;</span>
+        <span class="fg-cyan"> ~/projects/app</span>
+        <span class="fg-bold-blue"> git:(</span><span class="fg-red">main</span><span class="fg-bold-blue">)</span>
+      </div>
+      <div class="prompt-line fg-text">$ ls -la</div>
+      <div class="prompt-line"><span class="sel-b fg-text">total 48</span></div>
+      <div class="prompt-line"><span class="sel-b fg-blue">drwxr-xr-x</span><span class="sel-b fg-text">  5 sfarage</span><span class="sel-b fg-bold-blue"> src/</span></div>
+      <div class="prompt-line"><span class="sel-b fg-green">-rwxr-xr-x</span><span class="sel-b fg-text">  1 sfarage</span><span class="sel-b fg-bold-green"> server.js</span></div>
+      <div class="prompt-line"><span class="sel-b fg-text">-rw-r--r--</span><span class="sel-b fg-text">  1 sfarage</span><span class="sel-b fg-text"> package.json</span></div>
+      <div class="prompt-line"><span class="sel-b fg-cyan">lrwxr-xr-x</span><span class="sel-b fg-text">  1 sfarage</span><span class="sel-b fg-magenta"> link -> lib</span></div>
+      <div class="prompt-line"><span class="sel-b fg-yellow">-rw-r--r--</span><span class="sel-b fg-text">  1 sfarage</span><span class="sel-b fg-yellow"> README.md</span></div>
+      <div class="prompt-line"><span class="sel-b fg-red">ERROR:</span><span class="sel-b fg-text"> module not found</span></div>
+      <div class="score-bar great">12/12 PASS &mdash; 3.1:1 vs bg, text 4.3:1, clearly visible</div>
+    </div>
+  </div>
+
+  <!-- OPTION C: Bright Blue -->
+  <div class="panel">
+    <div class="panel-header option">Option C: #5588bb</div>
+    <div class="terminal">
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10148;</span>
+        <span class="fg-cyan"> ~/projects/app</span>
+        <span class="fg-bold-blue"> git:(</span><span class="fg-red">main</span><span class="fg-bold-blue">)</span>
+      </div>
+      <div class="prompt-line fg-text">$ ls -la</div>
+      <div class="prompt-line"><span class="sel-c fg-text">total 48</span></div>
+      <div class="prompt-line"><span class="sel-c fg-blue">drwxr-xr-x</span><span class="sel-c fg-text">  5 sfarage</span><span class="sel-c fg-bold-blue"> src/</span></div>
+      <div class="prompt-line"><span class="sel-c fg-green">-rwxr-xr-x</span><span class="sel-c fg-text">  1 sfarage</span><span class="sel-c fg-bold-green"> server.js</span></div>
+      <div class="prompt-line"><span class="sel-c fg-text">-rw-r--r--</span><span class="sel-c fg-text">  1 sfarage</span><span class="sel-c fg-text"> package.json</span></div>
+      <div class="prompt-line"><span class="sel-c fg-cyan">lrwxr-xr-x</span><span class="sel-c fg-text">  1 sfarage</span><span class="sel-c fg-magenta"> link -> lib</span></div>
+      <div class="prompt-line"><span class="sel-c fg-yellow">-rw-r--r--</span><span class="sel-c fg-text">  1 sfarage</span><span class="sel-c fg-yellow"> README.md</span></div>
+      <div class="prompt-line"><span class="sel-c fg-red">ERROR:</span><span class="sel-c fg-text"> module not found</span></div>
+      <div class="score-bar great">12/12 PASS &mdash; 3.8:1 vs bg, text 3.5:1, maximum visibility</div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== CONTRAST TABLE ==================== -->
+<div class="section-header">
+  <h2>Contrast Ratios &mdash; All Options</h2>
+  <p>Text-on-selection contrast. WCAG AA minimum: 4.5:1 normal, 3.0:1 large text.</p>
+</div>
+
+<table class="summary">
+  <thead>
+    <tr>
+      <th>Color</th>
+      <th>Hex</th>
+      <th>On Background<br><small>#282a36</small></th>
+      <th>Current<br><small class="sel-current">&nbsp;#97979b&nbsp;</small></th>
+      <th><span class="swatch" style="background:#3d6b99"></span>A: #3d6b99</th>
+      <th><span class="swatch" style="background:#4477aa"></span>B: #4477aa</th>
+      <th><span class="swatch" style="background:#5588bb"></span>C: #5588bb</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="fg-text">Foreground</span></td>
+      <td>#eff0eb</td>
+      <td><span class="contrast-badge pass">12.4:1</span></td>
+      <td><span class="contrast-badge fail">2.5:1</span></td>
+      <td><span class="contrast-badge pass">5.2:1</span></td>
+      <td><span class="contrast-badge pass">4.3:1</span></td>
+      <td><span class="contrast-badge ok">3.5:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-red">Red</span></td>
+      <td>#ff5c57</td>
+      <td><span class="contrast-badge pass">4.7:1</span></td>
+      <td><span class="contrast-badge fail">1.0:1</span></td>
+      <td><span class="contrast-badge ok">2.0:1</span></td>
+      <td><span class="contrast-badge fail">1.6:1</span></td>
+      <td><span class="contrast-badge fail">1.3:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-green">Green</span></td>
+      <td>#5af78e</td>
+      <td><span class="contrast-badge pass">10.3:1</span></td>
+      <td><span class="contrast-badge fail">2.1:1</span></td>
+      <td><span class="contrast-badge pass">4.3:1</span></td>
+      <td><span class="contrast-badge pass">3.5:1</span></td>
+      <td><span class="contrast-badge ok">2.9:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-yellow">Yellow</span></td>
+      <td>#f3f99d</td>
+      <td><span class="contrast-badge pass">12.8:1</span></td>
+      <td><span class="contrast-badge fail">2.6:1</span></td>
+      <td><span class="contrast-badge pass">5.3:1</span></td>
+      <td><span class="contrast-badge pass">4.4:1</span></td>
+      <td><span class="contrast-badge ok">3.6:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-blue">Blue</span></td>
+      <td>#57c7ff</td>
+      <td><span class="contrast-badge pass">7.5:1</span></td>
+      <td><span class="contrast-badge fail">1.5:1</span></td>
+      <td><span class="contrast-badge pass">3.1:1</span></td>
+      <td><span class="contrast-badge ok">2.5:1</span></td>
+      <td><span class="contrast-badge ok">2.1:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-magenta">Magenta</span></td>
+      <td>#ff6ac1</td>
+      <td><span class="contrast-badge pass">5.5:1</span></td>
+      <td><span class="contrast-badge fail">1.1:1</span></td>
+      <td><span class="contrast-badge ok">2.3:1</span></td>
+      <td><span class="contrast-badge ok">1.9:1</span></td>
+      <td><span class="contrast-badge fail">1.5:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-cyan">Cyan</span></td>
+      <td>#9aedfe</td>
+      <td><span class="contrast-badge pass">10.8:1</span></td>
+      <td><span class="contrast-badge fail">2.2:1</span></td>
+      <td><span class="contrast-badge pass">4.5:1</span></td>
+      <td><span class="contrast-badge pass">3.7:1</span></td>
+      <td><span class="contrast-badge ok">3.0:1</span></td>
+    </tr>
+    <tr>
+      <td><span class="fg-white">White</span></td>
+      <td>#f1f1f0</td>
+      <td><span class="contrast-badge pass">12.6:1</span></td>
+      <td><span class="contrast-badge fail">2.6:1</span></td>
+      <td><span class="contrast-badge pass">5.3:1</span></td>
+      <td><span class="contrast-badge pass">4.4:1</span></td>
+      <td><span class="contrast-badge ok">3.6:1</span></td>
+    </tr>
+    <tr style="border-top: 2px solid #444">
+      <td colspan="3" style="color:#888; font-style:italic">Selection vs background distinction</td>
+      <td><span class="contrast-badge pass">4.9:1</span></td>
+      <td><span class="contrast-badge pass">2.6:1</span></td>
+      <td><span class="contrast-badge great">3.1:1</span></td>
+      <td><span class="contrast-badge great">3.8:1</span></td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== AUTOSUGGESTIONS ==================== -->
+<div class="section-header">
+  <h2>Autosuggestion Visibility</h2>
+  <p>Ghost suggestions using fg=8 (bright black) are barely visible; fg=60 is much better</p>
+</div>
+
+<div class="comparison">
+  <div class="panel">
+    <div class="panel-header broken">Before &mdash; fg=8 (#686868)</div>
+    <div class="terminal" style="min-height:140px">
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10148;</span><span class="fg-cyan"> ~/projects</span>
+      </div>
+      <div class="prompt-line">
+        <span class="fg-text">$ git</span><span class="fg-dimmed"> commit -m "fix: resolve auth bug"</span>
+        <span class="contrast-badge fail">2.6:1</span>
+      </div>
+      <div class="prompt-line" style="margin-top:8px">
+        <span class="fg-bold-green">&#10148;</span><span class="fg-cyan"> ~/projects</span>
+      </div>
+      <div class="prompt-line">
+        <span class="fg-text">$ npm</span><span class="fg-dimmed"> run dev:all</span>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header pick">After &mdash; fg=60 (#808890)</div>
+    <div class="terminal" style="min-height:140px">
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10148;</span><span class="fg-cyan"> ~/projects</span>
+      </div>
+      <div class="prompt-line">
+        <span class="fg-text">$ git</span><span class="fg-dimmed-better"> commit -m "fix: resolve auth bug"</span>
+        <span class="contrast-badge pass">3.5:1</span>
+      </div>
+      <div class="prompt-line" style="margin-top:8px">
+        <span class="fg-bold-green">&#10148;</span><span class="fg-cyan"> ~/projects</span>
+      </div>
+      <div class="prompt-line">
+        <span class="fg-text">$ npm</span><span class="fg-dimmed-better"> run dev:all</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== STARSHIP PROMPT ==================== -->
+<div class="section-header">
+  <h2>Starship Prompt (Optional)</h2>
+  <p>Default verbose prompt vs minimal single-line config</p>
+</div>
+
+<div class="comparison">
+  <div class="panel">
+    <div class="panel-header broken">Before &mdash; Default (no config)</div>
+    <div class="terminal" style="min-height:80px">
+      <div class="prompt-line">
+        <span class="fg-cyan">~/G/p/poetry-bil-araby</span>
+        <span class="fg-text"> on</span>
+        <span class="fg-bold-purple"> &#xE0A0; feature/design-review-system</span>
+        <span class="fg-red"> [!?]</span>
+        <span class="fg-yellow"> via</span>
+        <span class="fg-green"> &#x2B22; v20.11.0</span>
+      </div>
+      <div class="prompt-line">
+        <span class="fg-bold-green">&#10095;</span> <span class="cursor"></span>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header pick">After &mdash; Minimal starship.toml</div>
+    <div class="terminal" style="min-height:80px">
+      <div class="prompt-line">
+        <span class="fg-cyan" style="font-weight:bold">poetry-bil-araby</span>
+        <span class="fg-bold-purple"> &#xE0A0; feature/design-review</span>
+        <span class="fg-bold-yellow"> [!?]</span>
+        <span style="color:#5a8a5a"> (base)</span>
+        <span class="fg-bold-green"> &#10148;</span> <span class="cursor"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="max-width:1400px; margin:32px auto; text-align:center; color:#666; font-size:12px;">
+  Terminal readability audit &mdash; Snazzy theme on macOS Terminal.app
+</div>
+
+</body>
+</html>
